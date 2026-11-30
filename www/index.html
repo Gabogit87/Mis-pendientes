@@ -57,6 +57,9 @@ h1{font-size:24px;margin:0;letter-spacing:-.4px}
 .card.done .task{color:#475569}
 .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .pill{font-size:12px;padding:3px 9px;border-radius:999px;background:#f1f5f9;color:#334155;font-weight:500}
+.pill.p-alta{background:linear-gradient(135deg,#f87171,#dc2626);color:#fff}.pill.p-media{background:#fef3c7;color:#92400e}.pill.p-baja{background:#e2e8f0;color:#475569}.pill.am{background:#f0f9ff;color:#0369a1}
+.seg button.on[data-p=alta]{background:#fee2e2;border-color:#ef4444;color:#b91c1c}.seg button.on[data-p=media]{background:#fef3c7;border-color:#f59e0b;color:#92400e}.seg button.on[data-p=baja]{background:#f1f5f9;border-color:#94a3b8;color:#334155}
+.imp{border:1px solid var(--line);border-radius:12px;padding:9px 10px;margin-bottom:7px;display:flex;gap:9px;align-items:flex-start;transition:opacity .2s}.imp.off{opacity:.4}.imp input{width:20px;height:20px;margin-top:2px;flex:none}.imp .t{font-size:14px}.imp .m{font-size:12px;color:var(--mute);margin-top:3px}.err{font-size:12px;color:var(--bad);margin:6px 0}
 .pill.wa{background:#dcfce7;color:#128c7e}
 .pill.bad{background:#fee2e2;color:#b91c1c}.pill.warn{background:#fef3c7;color:#92400e}.pill.ok{background:#d1fae5;color:#065f46}
 .pill.st-pendiente{background:#e0e7ff;color:#3730a3}.pill.st-proceso{background:#ede9fe;color:#6d28d9}.pill.st-listo{background:#d1fae5;color:#065f46}
@@ -143,6 +146,13 @@ function lastSeg(it){for(var i=it.historial.length-1;i>=0;i--){if(it.historial[i
 function segBase(it){return lastSeg(it)||it.creado}
 function stale(it,at){if(it.estado==='listo')return false;return ((at||Date.now())-segBase(it))>settings.segDias*864e5}
 var EST={pendiente:'Pendiente',proceso:'En proceso',listo:'Listo'};
+var PRI={alta:'🔥 Alta',media:'Media',baja:'Baja'}, PRK={alta:0,media:1,baja:2};
+function prio(it){return PRK[it.prioridad]!=null?it.prioridad:'media'}
+function cmpUrg(a,b){
+  var pa=PRK[prio(a)],pb=PRK[prio(b)]; if(pa!==pb) return pa-pb;
+  if(a.fecha!==b.fecha){if(!a.fecha)return 1;if(!b.fecha)return -1;return a.fecha<b.fecha?-1:1}
+  return (a.creado||0)-(b.creado||0);
+}
 var TIPO={creado:'Creado',seg:'Seguimiento',estado:'Cambio de estado',resultado:'Cómo quedó',whatsapp:'Mensaje de WhatsApp'};
 function dueInfo(it){
   if(!it.fecha) return {txt:'Sin fecha',cls:''};
@@ -231,10 +241,10 @@ function reschedule(){
         if(hoy)parts.push('🟠 '+hoy+' vence'+(hoy>1?'n':'')+' hoy');
         if(sin)parts.push('🔁 '+sin+' sin seguimiento');
         parts.push(open.length+' abierto'+(open.length>1?'s':''));
-        var top=open.slice().sort(function(a,b){var x=a.fecha||'9999',y=b.fecha||'9999';return x<y?-1:x>y?1:0}).slice(0,4);
+        var top=open.slice().sort(cmpUrg).slice(0,4);
         var lines=top.map(function(it){
           var tag=!it.fecha?'':it.fecha<ds?' (atrasado)':it.fecha===ds?' (hoy)':' ('+fmt(it.fecha)+')';
-          return (it.cliente?it.cliente+': ':'')+it.tarea.split('\n')[0].slice(0,80)+tag;
+          return (prio(it)==='alta'?'🔥 ':'')+(it.cliente?it.cliente+': ':'')+it.tarea.split('\n')[0].slice(0,80)+tag;
         });
         if(add('rec|'+ds+'|'+mm,at,'⏰ Tus pendientes',parts.join(' · ')+'\nPróximo: '+lines[0],null)){
           var last=list[list.length-1];
@@ -282,7 +292,7 @@ function counts(){
 function visible(){
   var t=q.trim().toLowerCase();
   var list=items.filter(function(it){
-    if(t&&(it.cliente+' '+it.tarea+' '+(it.resultado||'')).toLowerCase().indexOf(t)<0) return false;
+    if(t&&(it.cliente+' '+it.tarea+' '+(it.resultado||'')+' '+(it.ejecutivo||'')).toLowerCase().indexOf(t)<0) return false;
     if(tab==='pend') return it.estado!=='listo';
     if(tab==='urg'){var n=diff(it.fecha);return it.estado!=='listo'&&n!==null&&n<=1}
     if(tab==='seg') return stale(it);
@@ -293,9 +303,7 @@ function visible(){
   list.sort(function(a,b){
     if(tab==='listo') return (b.cerrado||0)-(a.cerrado||0);
     var al=a.estado==='listo',bl=b.estado==='listo'; if(al!==bl) return al?1:-1;
-    if(!a.fecha&&!b.fecha) return (a.creado||0)-(b.creado||0);
-    if(!a.fecha) return 1; if(!b.fecha) return -1;
-    return a.fecha<b.fecha?-1:a.fecha>b.fecha?1:0;
+    return cmpUrg(a,b);
   });
   return list;
 }
@@ -324,14 +332,14 @@ function render(){
     var d=dueInfo(it), done=it.estado==='listo', ls=lastSeg(it), st=stale(it);
     h+='<div style="animation-delay:'+Math.min(idx,8)*35+'ms" class="card '+(done?'done':d.cls)+'"><button class="chk'+(done?' on':'')+'" data-chk="'+it.id+'" aria-label="Marcar listo">'+(done?CHECK:'')+'</button><div class="body" data-edit="'+it.id+'">';
     h+='<div class="cli">'+esc(it.cliente||'Sin cliente')+'</div><div class="task">'+esc(it.tarea)+'</div>';
-    h+='<div class="meta"><span class="pill '+d.cls+'">📅 '+esc(d.txt)+'</span><span class="pill st-'+it.estado+'">'+EST[it.estado]+'</span>'+(it.origen==='whatsapp'?'<span class="pill wa">📲 WhatsApp</span>':'')+'</div>';
+    h+='<div class="meta">'+(done?'':'<span class="pill p-'+prio(it)+'">'+PRI[prio(it)]+'</span>')+'<span class="pill '+d.cls+'">📅 '+esc(d.txt)+'</span>'+(it.ejecutivo?'<span class="pill am">👤 '+esc(it.ejecutivo)+'</span>':'')+'<span class="pill st-'+it.estado+'">'+EST[it.estado]+'</span>'+(it.origen==='whatsapp'?'<span class="pill wa">📲 WhatsApp</span>':'')+'</div>';
     if(it.resultado) h+='<div class="res"><b>Cómo quedó:</b> '+esc(it.resultado)+'</div>';
     if(done) h+='<div class="age">⏱ Creado '+ago(it.creado)+' · 🏁 Finalizado '+(it.cerrado?ago(it.cerrado):'')+'</div>';
     else h+='<div class="age">⏱ Creado '+ago(it.creado)+' · <span class="'+(st?'late':'')+'">🔁 '+(ls?'Últ. seguimiento '+ago(ls):'Sin seguimiento')+'</span></div>';
     h+='</div></div>';
   });
   h+='</div><button class="fab" data-a="new" aria-label="Nuevo pendiente">+</button>';
-  h+='<div class="ov'+(sheetMode?' on':'')+(sheetMode&&animSheet?' in':'')+'" id="ov">'+(sheetMode==='item'?sheetItem():sheetMode==='settings'?sheetSettings():'')+'</div><div class="toast" id="toast"></div>';
+  h+='<div class="ov'+(sheetMode?' on':'')+(sheetMode&&animSheet?' in':'')+'" id="ov">'+(sheetMode==='item'?sheetItem():sheetMode==='settings'?sheetSettings():sheetMode==='import'?sheetImport():'')+'</div><div class="toast" id="toast"></div>';
   var scrollTab=animList;
   document.getElementById('root').innerHTML=h;
   animList=false; animSheet=false;
@@ -341,6 +349,7 @@ function render(){
   if(form&&form._focus){var f=document.getElementById(form._focus);form._focus=null;if(f)setTimeout(function(){f.focus()},60);}
 }
 
+function ejecutivos(){var s={};items.forEach(function(i){if(i.ejecutivo)s[i.ejecutivo]=1});return Object.keys(s).sort()}
 function clientes(){var s={};items.forEach(function(i){if(i.cliente)s[i.cliente]=1});return Object.keys(s).sort()}
 
 function sheetItem(){
@@ -350,6 +359,8 @@ function sheetItem(){
   if(!f.id&&f._origen==='whatsapp') s+='<div class="note" style="margin:-6px 0 4px">Revisa el cliente y la fecha y dale a Guardar.</div>';
   s+='<label>Cliente</label><input id="f-cli" list="dl-cli" autocomplete="off" value="'+esc(f.cliente)+'" placeholder="Ej: Banco Amazonas"><datalist id="dl-cli">'+clientes().map(function(c){return '<option value="'+esc(c)+'">'}).join('')+'</datalist>';
   s+='<label>¿Qué debo hacer?</label><textarea id="f-tar" placeholder="Ej: Enviar propuesta técnica de laptops">'+esc(f.tarea)+'</textarea>';
+  s+='<label>Prioridad</label><div class="seg">'+['alta','media','baja'].map(function(k){return '<button data-p="'+k+'" class="'+((f.prioridad||'media')===k?'on':'')+'">'+PRI[k]+'</button>'}).join('')+'</div>';
+  s+='<label>Ejecutivo/a de Cuenta</label><input id="f-am" list="dl-am" autocomplete="off" value="'+esc(f.ejecutivo||'')+'" placeholder="Ej: Vanessa León"><datalist id="dl-am">'+ejecutivos().map(function(c){return '<option value="'+esc(c)+'">'}).join('')+'</datalist>';
   s+='<label>¿Cuándo debo entregar?</label><input id="f-fec" type="date" value="'+esc(f.fecha)+'">';
   s+='<div class="quick"><button data-qd="'+iso(t)+'">Hoy</button><button data-qd="'+iso(m)+'">Mañana</button><button data-qd="'+iso(v)+'">Viernes</button><button data-qd="">Sin fecha</button></div>';
   s+='<label>Estado</label><div class="seg">'+['pendiente','proceso','listo'].map(function(k){return '<button data-v="'+k+'" class="'+(f.estado===k?'on':'')+'">'+EST[k]+'</button>'}).join('')+'</div>';
@@ -380,6 +391,10 @@ function sheetSettings(){
   s+='<div class="set-row"><span>Aviso el día anterior</span><input type="time" id="s-pre" value="'+settings.avisoPrevio+'"></div>';
   s+='<div class="set-row"><span>Alertar si no hay seguimiento en (días)</span><input type="number" min="1" max="30" id="s-seg" value="'+settings.segDias+'"></div>';
   s+='<button class="sbtn" data-a="test">🔔 Probar notificación (llega en 5 s)</button>';
+  s+='<label style="margin-top:18px">Archivo de tareas (.txt)</label>';
+  s+='<div class="row" style="margin-top:4px"><button class="cancel" data-a="imptxt">📥 Importar .txt</button><button class="cancel" data-a="exptxt">📤 Exportar .txt</button></div>';
+  s+='<input type="file" id="f-file" accept=".txt,text/plain" style="display:none">';
+  s+='<div class="note">Formato: una tarea por línea<br><b>Cliente | Tarea | Fecha | Estado | Cómo quedó | Ejecutivo/a | Prioridad</b><br>Solo Tarea es obligatoria. Líneas con # se ignoran.</div>';
   s+='<label style="margin-top:18px">Respaldo de tus datos</label><textarea id="s-bk" style="min-height:90px;font-size:12px" placeholder="Pega aquí un respaldo para restaurarlo"></textarea>';
   s+='<div class="row" style="margin-top:8px"><button class="cancel" data-a="bkcopy">Copiar respaldo</button><button class="cancel" data-a="bkload">Restaurar</button></div>';
   s+='<div class="note">Tus datos se guardan solo en este celular. Copia el respaldo de vez en cuando y guárdalo (por ejemplo, mándatelo por WhatsApp).</div>';
@@ -390,10 +405,10 @@ function sheetSettings(){
 function readForm(){
   if(!form) return;
   var g=function(id){var e=document.getElementById(id);return e?e.value:''};
-  form.cliente=g('f-cli').trim();form.tarea=g('f-tar').trim();form.fecha=g('f-fec');form.resultado=g('f-res').trim();
+  form.cliente=g('f-cli').trim();form.tarea=g('f-tar').trim();form.fecha=g('f-fec');form.resultado=g('f-res').trim();form.ejecutivo=g('f-am').trim();
 }
 function openForm(it,focus){
-  form=it?Object.assign({},it):{id:null,cliente:'',tarea:'',fecha:'',estado:'pendiente',resultado:''};
+  form=it?Object.assign({},it):{id:null,cliente:'',tarea:'',fecha:'',estado:'pendiente',resultado:'',prioridad:'media',ejecutivo:''};
   form._focus=focus||(it?null:'f-cli'); sheetMode='item'; animSheet=true; render();
 }
 function closeSheet(){form=null;sheetMode=null;render()}
@@ -408,12 +423,12 @@ function commit(){
       if(form.estado!=='listo')it.cerrado=null;
       if(form.estado!==it.estado)it.historial.push({t:now,tipo:'estado',nota:EST[form.estado]});
       if(form.resultado&&form.resultado!==it.resultado)it.historial.push({t:now,tipo:'resultado',nota:form.resultado});
-      it.cliente=form.cliente;it.tarea=form.tarea;it.fecha=form.fecha;it.estado=form.estado;it.resultado=form.resultado;
+      it.cliente=form.cliente;it.tarea=form.tarea;it.fecha=form.fecha;it.estado=form.estado;it.resultado=form.resultado;it.prioridad=form.prioridad||'media';it.ejecutivo=form.ejecutivo||'';
     }
   } else {
     var hist=[{t:now,tipo:'creado',nota:''}];
     if(form._origen==='whatsapp'&&form._raw) hist.push({t:now,tipo:'whatsapp',nota:form._raw.slice(0,600)});
-    items.push({id:uid(),cliente:form.cliente,tarea:form.tarea,fecha:form.fecha,estado:form.estado,resultado:form.resultado,creado:now,cerrado:form.estado==='listo'?now:null,origen:form._origen||null,historial:hist});
+    items.push({id:uid(),cliente:form.cliente,tarea:form.tarea,fecha:form.fecha,estado:form.estado,resultado:form.resultado,creado:now,cerrado:form.estado==='listo'?now:null,origen:form._origen||null,prioridad:form.prioridad||'media',ejecutivo:form.ejecutivo||'',historial:hist});
   }
   persist(); closeSheet(); toast('Guardado ✓');
 }
@@ -424,9 +439,9 @@ function copyText(txt,ok){
   function fallback(){var ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){toast('No se pudo copiar')}ta.remove()}
 }
 function copyList(){
-  var pend=items.filter(function(i){return i.estado!=='listo'}).sort(function(a,b){return (a.fecha||'9')<(b.fecha||'9')?-1:1});
+  var pend=items.filter(function(i){return i.estado!=='listo'}).sort(cmpUrg);
   if(!pend.length){toast('No hay pendientes');return}
-  copyText('📋 Pendientes ('+pend.length+')\n'+pend.map(function(i){return '• '+(i.cliente?i.cliente+': ':'')+i.tarea+' — '+dueInfo(i).txt+(i.estado==='proceso'?' (en proceso)':'')}).join('\n'),'Lista copiada ✓');
+  copyText('📋 Pendientes ('+pend.length+')\n'+pend.map(function(i){return '• '+(prio(i)==='alta'?'🔥 ':'')+(i.cliente?i.cliente+': ':'')+i.tarea+(i.ejecutivo?' ['+i.ejecutivo+']':'')+' — '+dueInfo(i).txt+(i.estado==='proceso'?' (en proceso)':'')}).join('\n'),'Lista copiada ✓');
 }
 
 document.addEventListener('click',function(e){
@@ -441,6 +456,7 @@ document.addEventListener('click',function(e){
   }
   if(el.dataset.edit){openForm(items.find(function(x){return x.id===el.dataset.edit}));return}
   if(el.dataset.qd!==undefined){readForm();form.fecha=el.dataset.qd;render();return}
+  if(el.dataset.p){readForm();form.prioridad=el.dataset.p;render();return}
   if(el.dataset.v){readForm();form.estado=el.dataset.v;if(el.dataset.v==='listo')form._focus='f-res';render();return}
   var a=el.dataset.a;
   if(a==='new')openForm(null);
@@ -473,6 +489,10 @@ document.addEventListener('click',function(e){
     if(!isNative||!LN){toast('La prueba funciona en la app instalada');return}
     LN.schedule({notifications:[{id:999999,title:'🔔 Prueba de Mis Pendientes',body:'¡Las notificaciones funcionan!',channelId:'pendientes',smallIcon:'ic_stat_notify',iconColor:'#2563EB',schedule:{at:new Date(Date.now()+5000),allowWhileIdle:true}}]}).then(function(){toast('Llega en 5 segundos…')},function(){toast('No se pudo programar')});
   }
+  else if(a==='imptxt'){var fi=document.getElementById('f-file');if(fi){fi.value='';fi.click();}}
+  else if(a==='exptxt')exportTxt();
+  else if(a==='impok')doImport();
+  else if(a==='impall'){var allOn=importRows.every(function(r){return r._ok});importRows.forEach(function(r){r._ok=!allOn});render();}
   else if(a==='bkcopy')copyText(JSON.stringify({items:items,settings:settings}),'Respaldo copiado ✓');
   else if(a==='bkload'){
     var raw=document.getElementById('s-bk').value.trim();
@@ -508,18 +528,95 @@ function parseShared(raw){
   }
   return {cliente:cliente,tarea:tarea.slice(0,500),fecha:fecha,raw:text};
 }
+/* ---------- importar / exportar txt ---------- */
+var importRows=[], importErrs=[], importFrom='';
+var COLS='Cliente | Tarea | Fecha | Estado | Cómo quedó | Ejecutivo/a | Prioridad';
+function fechaCelda(c){
+  c=(c||'').trim(); if(!c) return '';
+  var m=c.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if(m) return iso(new Date(+m[1],m[2]-1,+m[3]));
+  return parseShared(c).fecha;
+}
+function estadoCelda(c){c=sinTildes(c||'');if(/listo|hecho|finaliz|terminad|complet/.test(c))return 'listo';if(/proceso|curso|avance/.test(c))return 'proceso';return 'pendiente'}
+function prioCelda(c){c=sinTildes(c||'').trim();if(/^(alta|a|1|urgente|alto|critica)/.test(c))return 'alta';if(/^(baja|b|3|bajo)/.test(c))return 'baja';return 'media'}
+function parseTxt(text){
+  var rows=[],errs=[],re=/^\[?\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?\s?m\.?)?\]?\s*(?:-\s*)?[^:\n]{1,40}:\s*/i;
+  String(text||'').replace(/\r/g,'').split('\n').forEach(function(line,i){
+    line=line.replace(re,'').trim();
+    if(!line||line.charAt(0)==='#') return;
+    var sep=line.indexOf('|')>=0?'|':(line.indexOf('\t')>=0?'\t':null);
+    var c=sep?line.split(sep).map(function(x){return x.trim()}):['',line];
+    if(/^cliente$/i.test(c[0])&&/^tarea$/i.test(c[1]||'')) return;
+    if(!c[1]){errs.push('Línea '+(i+1)+': falta la tarea');return}
+    rows.push({cliente:c[0]||'',tarea:c[1],fecha:fechaCelda(c[2]),estado:estadoCelda(c[3]),resultado:c[4]||'',ejecutivo:c[5]||'',prioridad:prioCelda(c[6]),_ok:true});
+  });
+  return {rows:rows,errs:errs};
+}
+function looksLikeTxt(text){return String(text||'').split('\n').filter(function(l){return l.split('|').length>=2}).length>=1}
+function openImport(text,from){
+  var r=parseTxt(text);
+  if(!r.rows.length){toast('No encontré tareas en el archivo');return}
+  importRows=r.rows;importErrs=r.errs;importFrom=from||'archivo';
+  form=null;sheetMode='import';animSheet=true;render();
+}
+function sheetImport(){
+  var n=importRows.filter(function(r){return r._ok}).length;
+  var s='<div class="sheet"><h2>📥 Importar tareas</h2><div class="note" style="margin:-6px 0 10px">Desde '+esc(importFrom)+'. Desmarca las que no quieras crear.</div>';
+  importErrs.forEach(function(e){s+='<div class="err">⚠️ '+esc(e)+'</div>'});
+  s+='<button class="sbtn" style="margin:0 0 10px" data-a="impall">Marcar / desmarcar todas</button>';
+  importRows.slice().map(function(r,i){r._i=i;return r}).sort(cmpUrg).forEach(function(r){
+    var meta=[PRI[r.prioridad],r.fecha?'📅 '+fmt(r.fecha):'Sin fecha',EST[r.estado]];if(r.ejecutivo)meta.push('👤 '+r.ejecutivo);
+    s+='<label class="imp'+(r._ok?'':' off')+'" style="margin:0 0 7px;color:var(--ink);font-weight:400"><input type="checkbox" data-imp="'+r._i+'" '+(r._ok?'checked':'')+'><div><div class="t"><b>'+esc(r.cliente||'Sin cliente')+'</b> · '+esc(r.tarea)+'</div><div class="m">'+esc(meta.join(' · '))+(r.resultado?'<br>Cómo quedó: '+esc(r.resultado):'')+'</div></div></label>';
+  });
+  s+='<div class="row"><button class="cancel" data-a="cancel">Cancelar</button><button class="save" data-a="impok"'+(n?'':' disabled')+'>Crear '+n+' tarea'+(n===1?'':'s')+'</button></div></div>';
+  return s;
+}
+function doImport(){
+  var now=Date.now(),n=0;
+  importRows.forEach(function(r,i){
+    if(!r._ok) return; n++;
+    var t=now+i;
+    var hist=[{t:t,tipo:'creado',nota:'Importado desde '+importFrom}];
+    if(r.estado!=='pendiente') hist.push({t:t,tipo:'estado',nota:EST[r.estado]});
+    if(r.resultado) hist.push({t:t,tipo:'resultado',nota:r.resultado});
+    items.push({id:uid(),cliente:r.cliente,tarea:r.tarea,fecha:r.fecha,estado:r.estado,resultado:r.resultado,ejecutivo:r.ejecutivo,prioridad:r.prioridad,creado:t,cerrado:r.estado==='listo'?t:null,origen:importFrom==='WhatsApp'?'whatsapp':'txt',historial:hist});
+  });
+  importRows=[];importErrs=[];persist();tab='pend';animList=true;closeSheet();toast(n+' tarea'+(n===1?' creada':'s creadas')+' ✓');
+}
+function exportTxt(){
+  var all=items.slice().sort(function(a,b){var al=a.estado==='listo',bl=b.estado==='listo';if(al!==bl)return al?1:-1;return cmpUrg(a,b)});
+  if(!all.length){toast('No hay tareas para exportar');return}
+  var clean=function(x){return String(x||'').replace(/[|\r\n]+/g,' ').trim()};
+  var dmy=function(f){if(!f)return '';var d=parseD(f);return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear()};
+  var txt='# Mis Pendientes - exportado '+fmtT(Date.now())+'\n# '+COLS+'\n'+all.map(function(i){
+    return [clean(i.cliente),clean(i.tarea),dmy(i.fecha),i.estado,clean(i.resultado),clean(i.ejecutivo),prio(i)].join(' | ');
+  }).join('\n')+'\n';
+  var name='pendientes-'+iso(today())+'.txt';
+  if(Share&&Share.shareFile){Share.shareFile({text:txt,name:name}).catch(function(){copyText(txt,'Copiado al portapapeles ✓')});}
+  else copyText(txt,'Copiado al portapapeles ✓');
+}
+document.addEventListener('change',function(e){
+  if(e.target&&e.target.dataset&&e.target.dataset.imp!==undefined){var r=importRows[+e.target.dataset.imp];if(r){r._ok=e.target.checked;render();}return}
+  if(e.target&&e.target.id==='f-file'&&e.target.files&&e.target.files[0]){
+    var f=e.target.files[0],rd=new FileReader();
+    rd.onload=function(){openImport(String(rd.result||'').replace(/^\uFEFF/,''),f.name)};
+    rd.onerror=function(){toast('No se pudo leer el archivo')};
+    rd.readAsText(f,'utf-8');
+  }
+});
+
 var Share=null;
 try{ if(isNative&&window.capacitorExports&&capacitorExports.registerPlugin) Share=capacitorExports.registerPlugin('ShareReceiver'); }catch(e){}
 function consumeShared(){
   if(!Share) return;
   Share.getShared().then(function(r){
     if(!r||!r.text) return;
+    if(r.isFile||looksLikeTxt(r.text)){openImport(r.text,r.isFile?'archivo compartido':'WhatsApp');return}
     var p=parseShared(r.text);
-    form={id:null,cliente:p.cliente,tarea:p.tarea,fecha:p.fecha,estado:'pendiente',resultado:'',_origen:'whatsapp',_raw:p.raw,_focus:p.cliente?'f-tar':'f-cli'};
+    form={id:null,prioridad:'media',ejecutivo:'',cliente:p.cliente,tarea:p.tarea,fecha:p.fecha,estado:'pendiente',resultado:'',_origen:'whatsapp',_raw:p.raw,_focus:p.cliente?'f-tar':'f-cli'};
     sheetMode='item'; animSheet=true; render();
   }).catch(function(){});
 }
-window.__parseShared=parseShared;
+window.__parseShared=parseShared;window.__parseTxt=parseTxt;window.__openImport=openImport;window.__exportTxt=exportTxt;
 
 loadAll().then(function(){render();return setupNotifications()}).then(function(){
   render();reschedule();

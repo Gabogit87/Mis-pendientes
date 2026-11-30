@@ -25,7 +25,14 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void handleShare(Intent intent) {
-        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        if (intent == null) return;
+        String wa = intent.getStringExtra("widget_action");
+        if (wa != null) {
+            ShareReceiverPlugin.setAction(wa, intent.getStringExtra("widget_item"));
+            intent.removeExtra("widget_action");
+            return;
+        }
+        if (!Intent.ACTION_SEND.equals(intent.getAction())) return;
         String text = null;
         boolean isFile = false;
         Uri uri = null;

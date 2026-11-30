@@ -17,6 +17,8 @@ public class ShareReceiverPlugin extends Plugin {
     private static String pendingText = null;
     private static String pendingSubject = null;
     private static boolean pendingIsFile = false;
+    private static String pendingAction = null;
+    private static String pendingItem = null;
     private static ShareReceiverPlugin instance = null;
 
     @Override
@@ -33,6 +35,20 @@ public class ShareReceiverPlugin extends Plugin {
         }
     }
 
+    static synchronized void setAction(String action, String item) {
+        pendingAction = action;
+        pendingItem = item;
+        if (instance != null) {
+            instance.notifyListeners("shared", new JSObject(), false);
+        }
+    }
+
+    @PluginMethod
+    public void refreshWidget(PluginCall call) {
+        try { PendientesWidget.refreshAll(getContext()); } catch (Exception ignored) {}
+        call.resolve();
+    }
+
     @PluginMethod
     public void getShared(PluginCall call) {
         JSObject ret = new JSObject();
@@ -40,6 +56,10 @@ public class ShareReceiverPlugin extends Plugin {
             ret.put("text", pendingText);
             ret.put("subject", pendingSubject);
             ret.put("isFile", pendingIsFile);
+            ret.put("action", pendingAction);
+            ret.put("itemId", pendingItem);
+            pendingAction = null;
+            pendingItem = null;
             pendingText = null;
             pendingSubject = null;
             pendingIsFile = false;

@@ -181,7 +181,7 @@ function loadAll(){
 }
 function persist(){
   var data=JSON.stringify({updated:Date.now(),items:items}), st=JSON.stringify(settings);
-  if(PREF&&isNative){PREF.set({key:KEY,value:data});PREF.set({key:KEYSET,value:st});}
+  if(PREF&&isNative){Promise.all([PREF.set({key:KEY,value:data}),PREF.set({key:KEYSET,value:st})]).then(refreshWidget,refreshWidget);}
   else{try{localStorage.setItem(KEY,data);localStorage.setItem(KEYSET,st)}catch(e){}}
   reschedule();
 }
@@ -505,7 +505,7 @@ document.addEventListener('click',function(e){
 });
 
 // al volver a la app: refrescar tiempos y reprogramar avisos
-document.addEventListener('visibilitychange',function(){if(!document.hidden){if(!sheetMode)render();reschedule();consumeShared();}});
+document.addEventListener('visibilitychange',function(){if(!document.hidden){if(!sheetMode)render();reschedule();consumeShared();refreshWidget();}});
 setInterval(function(){if(!sheetMode&&!document.hidden)render()},60000);
 
 /* ---------- compartir desde WhatsApp ---------- */
@@ -604,11 +604,18 @@ document.addEventListener('change',function(e){
   }
 });
 
+function refreshWidget(){try{if(Share&&Share.refreshWidget)Share.refreshWidget().catch(function(){})}catch(e){}}
 var Share=null;
 try{ if(isNative&&window.capacitorExports&&capacitorExports.registerPlugin) Share=capacitorExports.registerPlugin('ShareReceiver'); }catch(e){}
 function consumeShared(){
   if(!Share) return;
   Share.getShared().then(function(r){
+    if(r&&r.action){
+      if(r.action==='new'){openForm(null);}
+      else if(r.action==='item'&&r.itemId){var it=items.find(function(x){return x.id===r.itemId});if(it)openForm(it);else{form=null;sheetMode=null;tab='pend';animList=true;render();}}
+      else{form=null;sheetMode=null;tab='pend';animList=true;render();}
+      return;
+    }
     if(!r||!r.text) return;
     if(r.isFile||looksLikeTxt(r.text)){openImport(r.text,r.isFile?'archivo compartido':'WhatsApp');return}
     var p=parseShared(r.text);
@@ -619,7 +626,7 @@ function consumeShared(){
 window.__parseShared=parseShared;window.__parseTxt=parseTxt;window.__openImport=openImport;window.__exportTxt=exportTxt;
 
 loadAll().then(function(){render();return setupNotifications()}).then(function(){
-  render();reschedule();
+  render();reschedule();refreshWidget();
   if(Share){ try{Share.addListener('shared',consumeShared)}catch(e){} consumeShared(); }
 });
 })();

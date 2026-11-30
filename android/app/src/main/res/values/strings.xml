@@ -4,4 +4,5 @@
     <string name="title_activity_main">Mis Pendientes</string>
     <string name="package_name">com.gabo.mispendientes</string>
     <string name="custom_url_scheme">com.gabo.mispendientes</string>
+    <string name="widget_desc">Tus pendientes más urgentes de un vistazo</string>
 </resources>
